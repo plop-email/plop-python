@@ -49,3 +49,60 @@ class MessageDetail(MessageSummary):
     text_content: str | None = None
     domain: str = ""
     tenant_subdomain: str | None = None
+
+
+class ListMessagesResponse(_Base):
+    data: list[MessageSummary]
+    has_more: bool
+
+
+class DeleteResult(BaseModel):
+    id: str
+
+
+class WebhookEndpoint(_Base):
+    id: str
+    url: str
+    description: str | None = None
+    secret_masked: str
+    events: list[str]
+    active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class WebhookDelivery(_Base):
+    id: str
+    event: str
+    message_id: str | None = None
+    status: str
+    http_status: int | None = None
+    response_body: str | None = None
+    latency_ms: int | None = None
+    attempt: int
+    error: str | None = None
+    created_at: datetime
+
+
+class WebhookCreatedResponse(_Base):
+    endpoint: WebhookEndpoint
+    secret: str
+
+
+class WebhookToggleResult(BaseModel):
+    id: str
+    active: bool
+
+
+class ApiKeyInfo(_Base):
+    id: str
+    name: str
+    key_masked: str
+    scopes: list[str]
+    mailbox_name: str | None = None
+    expires_at: datetime | None = None
+
+
+class ApiKeyRotateResult(_Base):
+    key: str
+    api_key: ApiKeyInfo

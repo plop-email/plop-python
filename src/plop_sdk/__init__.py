@@ -8,10 +8,27 @@ from plop_sdk._errors import (
     PlopNotFoundError,
     PlopTimeoutError,
 )
-from plop_sdk._types import Mailbox, MessageDetail, MessageHeader, MessageSummary
+from plop_sdk._types import (
+    ApiKeyInfo,
+    ApiKeyRotateResult,
+    DeleteResult,
+    ListMessagesResponse,
+    Mailbox,
+    MessageDetail,
+    MessageHeader,
+    MessageSummary,
+    WebhookCreatedResponse,
+    WebhookDelivery,
+    WebhookEndpoint,
+    WebhookToggleResult,
+)
 
 __all__ = [
+    "ApiKeyInfo",
+    "ApiKeyRotateResult",
     "AsyncPlop",
+    "DeleteResult",
+    "ListMessagesResponse",
     "Mailbox",
     "MessageDetail",
     "MessageHeader",
@@ -22,4 +39,8 @@ __all__ = [
     "PlopForbiddenError",
     "PlopNotFoundError",
     "PlopTimeoutError",
+    "WebhookCreatedResponse",
+    "WebhookDelivery",
+    "WebhookEndpoint",
+    "WebhookToggleResult",
 ]

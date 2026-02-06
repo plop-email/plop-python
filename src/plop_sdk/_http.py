@@ -61,6 +61,21 @@ class SyncHTTP:
         _raise_for_status(response)
         return response.json()
 
+    def post(self, path: str, *, json: dict[str, Any] | None = None) -> httpx.Response:
+        response = self._client.post(path, json=json)
+        _raise_for_status(response)
+        return response
+
+    def patch(self, path: str, *, json: dict[str, Any] | None = None) -> httpx.Response:
+        response = self._client.patch(path, json=json)
+        _raise_for_status(response)
+        return response
+
+    def delete(self, path: str) -> httpx.Response:
+        response = self._client.delete(path)
+        _raise_for_status(response)
+        return response
+
     def close(self) -> None:
         self._client.close()
 
@@ -88,6 +103,25 @@ class AsyncHTTP:
         response = await self._client.get(path, params=params)
         _raise_for_status(response)
         return response.json()
+
+    async def post(
+        self, path: str, *, json: dict[str, Any] | None = None
+    ) -> httpx.Response:
+        response = await self._client.post(path, json=json)
+        _raise_for_status(response)
+        return response
+
+    async def patch(
+        self, path: str, *, json: dict[str, Any] | None = None
+    ) -> httpx.Response:
+        response = await self._client.patch(path, json=json)
+        _raise_for_status(response)
+        return response
+
+    async def delete(self, path: str) -> httpx.Response:
+        response = await self._client.delete(path)
+        _raise_for_status(response)
+        return response
 
     async def close(self) -> None:
         await self._client.aclose()

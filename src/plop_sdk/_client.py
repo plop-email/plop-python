@@ -4,9 +4,10 @@ import os
 from types import TracebackType
 
 from plop_sdk._http import AsyncHTTP, SyncHTTP
+from plop_sdk._resources.api_keys import ApiKeys, AsyncApiKeys
 from plop_sdk._resources.mailboxes import AsyncMailboxes, Mailboxes
 from plop_sdk._resources.messages import AsyncMessages, Messages
-from plop_sdk._resources.webhooks import Webhooks
+from plop_sdk._resources.webhooks import AsyncWebhooks, Webhooks
 
 _DEFAULT_BASE_URL = "https://api.plop.email"
 _DEFAULT_TIMEOUT = 30.0
@@ -30,6 +31,7 @@ class Plop:
     mailboxes: Mailboxes
     messages: Messages
     webhooks: Webhooks
+    api_keys: ApiKeys
 
     def __init__(
         self,
@@ -43,7 +45,8 @@ class Plop:
         self._http = SyncHTTP(base_url=url, api_key=key, timeout=timeout)
         self.mailboxes = Mailboxes(self._http)
         self.messages = Messages(self._http)
-        self.webhooks = Webhooks()
+        self.webhooks = Webhooks(self._http)
+        self.api_keys = ApiKeys(self._http)
 
     def close(self) -> None:
         """Close the underlying HTTP client."""
@@ -66,7 +69,8 @@ class AsyncPlop:
 
     mailboxes: AsyncMailboxes
     messages: AsyncMessages
-    webhooks: Webhooks
+    webhooks: AsyncWebhooks
+    api_keys: AsyncApiKeys
 
     def __init__(
         self,
@@ -80,7 +84,8 @@ class AsyncPlop:
         self._http = AsyncHTTP(base_url=url, api_key=key, timeout=timeout)
         self.mailboxes = AsyncMailboxes(self._http)
         self.messages = AsyncMessages(self._http)
-        self.webhooks = Webhooks()
+        self.webhooks = AsyncWebhooks(self._http)
+        self.api_keys = AsyncApiKeys(self._http)
 
     async def close(self) -> None:
         """Close the underlying HTTP client."""

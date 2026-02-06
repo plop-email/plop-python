@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json as json_mod
 import time
+from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
 from plop_sdk._errors import PlopNotFoundError, PlopTimeoutError
-from plop_sdk._http import AsyncHTTP, SyncHTTP
-from plop_sdk._types import MessageDetail, MessageSummary
+from plop_sdk._http import AsyncHTTP, SyncHTTP, _raise_for_status
+from plop_sdk._types import DeleteResult, ListMessagesResponse, MessageDetail, MessageSummary
 
 
 def _build_params(
@@ -22,6 +24,7 @@ def _build_params(
     to: str | None = None,
     from_: str | None = None,
     subject: str | None = None,
+    after_id: str | None = None,
 ) -> dict[str, Any] | None:
     params: dict[str, Any] = {}
     if mailbox is not None:
@@ -46,6 +49,8 @@ def _build_params(
         params["from"] = from_
     if subject is not None:
         params["subject"] = subject
+    if after_id is not None:
+        params["after_id"] = after_id
     return params or None
 
 
@@ -69,7 +74,8 @@ class Messages:
         to: str | None = None,
         from_: str | None = None,
         subject: str | None = None,
-    ) -> list[MessageSummary]:
+        after_id: str | None = None,
+    ) -> ListMessagesResponse:
         """List messages with optional filters."""
         params = _build_params(
             mailbox=mailbox,
@@ -83,9 +89,10 @@ class Messages:
             to=to,
             from_=from_,
             subject=subject,
+            after_id=after_id,
         )
         data = self._http.get("/v1/messages", params=params)
-        return [MessageSummary.model_validate(item) for item in data["data"]]
+        return ListMessagesResponse.model_validate(data)
 
     def get(self, message_id: str) -> MessageDetail:
         """Get a message by ID."""
@@ -167,6 +174,41 @@ class Messages:
                     raise PlopTimeoutError()
                 time.sleep(min(interval, max(0, deadline - time.monotonic())))
 
+    def delete(self, message_id: str) -> DeleteResult:
+        """Delete a message."""
+        resp = self._http.delete(f"/v1/messages/{message_id}")
+        return DeleteResult.model_validate(resp.json()["data"])
+
+    def stream(
+        self,
+        *,
+        mailbox: str | None = None,
+        tag: str | None = None,
+        since: str | None = None,
+    ) -> Iterator[MessageSummary]:
+        """Stream messages via SSE. Yields MessageSummary for each message.received event."""
+        params: dict[str, str] = {}
+        if mailbox:
+            params["mailbox"] = mailbox
+        if tag:
+            params["tag"] = tag
+        if since:
+            params["since"] = since
+        with self._http._client.stream(
+            "GET", "/v1/messages/stream", params=params or None
+        ) as resp:
+            _raise_for_status(resp)
+            event_type: str | None = None
+            for line in resp.iter_lines():
+                if line.startswith("event: "):
+                    event_type = line[7:]
+                elif line.startswith("data: ") and event_type == "message.received":
+                    data = json_mod.loads(line[6:])
+                    yield MessageSummary.model_validate(data)
+                    event_type = None
+                elif line == "":
+                    event_type = None
+
 
 class AsyncMessages:
     """Asynchronous message operations."""
@@ -188,7 +230,8 @@ class AsyncMessages:
         to: str | None = None,
         from_: str | None = None,
         subject: str | None = None,
-    ) -> list[MessageSummary]:
+        after_id: str | None = None,
+    ) -> ListMessagesResponse:
         """List messages with optional filters."""
         params = _build_params(
             mailbox=mailbox,
@@ -202,9 +245,10 @@ class AsyncMessages:
             to=to,
             from_=from_,
             subject=subject,
+            after_id=after_id,
         )
         data = await self._http.get("/v1/messages", params=params)
-        return [MessageSummary.model_validate(item) for item in data["data"]]
+        return ListMessagesResponse.model_validate(data)
 
     async def get(self, message_id: str) -> MessageDetail:
         """Get a message by ID."""
@@ -286,3 +330,38 @@ class AsyncMessages:
                 if remaining <= 0:
                     raise PlopTimeoutError()
                 await asyncio.sleep(min(interval, remaining))
+
+    async def delete(self, message_id: str) -> DeleteResult:
+        """Delete a message."""
+        resp = await self._http.delete(f"/v1/messages/{message_id}")
+        return DeleteResult.model_validate(resp.json()["data"])
+
+    async def stream(
+        self,
+        *,
+        mailbox: str | None = None,
+        tag: str | None = None,
+        since: str | None = None,
+    ) -> AsyncIterator[MessageSummary]:
+        """Stream messages via SSE. Yields MessageSummary for each message.received event."""
+        params: dict[str, str] = {}
+        if mailbox:
+            params["mailbox"] = mailbox
+        if tag:
+            params["tag"] = tag
+        if since:
+            params["since"] = since
+        async with self._http._client.stream(
+            "GET", "/v1/messages/stream", params=params or None
+        ) as resp:
+            _raise_for_status(resp)
+            event_type: str | None = None
+            async for line in resp.aiter_lines():
+                if line.startswith("event: "):
+                    event_type = line[7:]
+                elif line.startswith("data: ") and event_type == "message.received":
+                    data = json_mod.loads(line[6:])
+                    yield MessageSummary.model_validate(data)
+                    event_type = None
+                elif line == "":
+                    event_type = None

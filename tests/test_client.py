@@ -115,3 +115,57 @@ class TestMailboxes:
         mailboxes = await async_client.mailboxes.list()
         assert len(mailboxes) == 1
         assert mailboxes[0].name == "qa"
+
+    def test_create(self, sync_client: Plop, mock_api: respx.Router):
+        mock_api.post("/v1/mailboxes").mock(
+            return_value=httpx.Response(200, json={"data": MAILBOX_JSON})
+        )
+        mailbox = sync_client.mailboxes.create(name="qa")
+        assert mailbox.name == "qa"
+
+    def test_update(self, sync_client: Plop, mock_api: respx.Router):
+        mid = MAILBOX_JSON["id"]
+        updated = {**MAILBOX_JSON, "name": "renamed"}
+        mock_api.patch(f"/v1/mailboxes/{mid}").mock(
+            return_value=httpx.Response(200, json={"data": updated})
+        )
+        mailbox = sync_client.mailboxes.update(mid, name="renamed")
+        assert mailbox.name == "renamed"
+
+    def test_delete(self, sync_client: Plop, mock_api: respx.Router):
+        mid = MAILBOX_JSON["id"]
+        mock_api.delete(f"/v1/mailboxes/{mid}").mock(
+            return_value=httpx.Response(200, json={"data": {"id": mid}})
+        )
+        result = sync_client.mailboxes.delete(mid)
+        assert result.id == mid
+
+    async def test_async_create(
+        self, async_client: AsyncPlop, mock_api: respx.Router
+    ):
+        mock_api.post("/v1/mailboxes").mock(
+            return_value=httpx.Response(200, json={"data": MAILBOX_JSON})
+        )
+        mailbox = await async_client.mailboxes.create(name="qa")
+        assert mailbox.name == "qa"
+
+    async def test_async_update(
+        self, async_client: AsyncPlop, mock_api: respx.Router
+    ):
+        mid = MAILBOX_JSON["id"]
+        updated = {**MAILBOX_JSON, "name": "renamed"}
+        mock_api.patch(f"/v1/mailboxes/{mid}").mock(
+            return_value=httpx.Response(200, json={"data": updated})
+        )
+        mailbox = await async_client.mailboxes.update(mid, name="renamed")
+        assert mailbox.name == "renamed"
+
+    async def test_async_delete(
+        self, async_client: AsyncPlop, mock_api: respx.Router
+    ):
+        mid = MAILBOX_JSON["id"]
+        mock_api.delete(f"/v1/mailboxes/{mid}").mock(
+            return_value=httpx.Response(200, json={"data": {"id": mid}})
+        )
+        result = await async_client.mailboxes.delete(mid)
+        assert result.id == mid

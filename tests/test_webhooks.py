@@ -4,8 +4,16 @@ import hashlib
 import hmac
 import time
 
-from plop_sdk import Plop
-from tests.conftest import API_KEY, BASE_URL
+import httpx
+import respx
+
+from plop_sdk import AsyncPlop, Plop
+from tests.conftest import (
+    API_KEY,
+    BASE_URL,
+    WEBHOOK_DELIVERY_JSON,
+    WEBHOOK_ENDPOINT_JSON,
+)
 
 
 def _make_signature(
@@ -132,3 +140,138 @@ class TestWebhookVerification:
             )
             is False
         )
+
+
+class TestWebhookAPI:
+    def test_list(self, sync_client: Plop, mock_api: respx.Router):
+        mock_api.get("/v1/webhooks").mock(
+            return_value=httpx.Response(
+                200, json={"data": [WEBHOOK_ENDPOINT_JSON]}
+            )
+        )
+        endpoints = sync_client.webhooks.list()
+        assert len(endpoints) == 1
+        assert endpoints[0].id == "wh_001"
+        assert endpoints[0].url == "https://example.com/hook"
+        assert endpoints[0].active is True
+
+    def test_create(self, sync_client: Plop, mock_api: respx.Router):
+        mock_api.post("/v1/webhooks").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "endpoint": WEBHOOK_ENDPOINT_JSON,
+                        "secret": "whsec_full_secret",
+                    }
+                },
+            )
+        )
+        result = sync_client.webhooks.create(
+            url="https://example.com/hook", description="Test webhook"
+        )
+        assert result.endpoint.id == "wh_001"
+        assert result.secret == "whsec_full_secret"
+
+    def test_delete(self, sync_client: Plop, mock_api: respx.Router):
+        mock_api.delete("/v1/webhooks/wh_001").mock(
+            return_value=httpx.Response(200, json={"data": {"id": "wh_001"}})
+        )
+        result = sync_client.webhooks.delete("wh_001")
+        assert result.id == "wh_001"
+
+    def test_toggle(self, sync_client: Plop, mock_api: respx.Router):
+        mock_api.patch("/v1/webhooks/wh_001").mock(
+            return_value=httpx.Response(
+                200, json={"data": {"id": "wh_001", "active": False}}
+            )
+        )
+        result = sync_client.webhooks.toggle("wh_001", active=False)
+        assert result.id == "wh_001"
+        assert result.active is False
+
+    def test_deliveries(self, sync_client: Plop, mock_api: respx.Router):
+        mock_api.get("/v1/webhooks/wh_001/deliveries").mock(
+            return_value=httpx.Response(
+                200, json={"data": [WEBHOOK_DELIVERY_JSON]}
+            )
+        )
+        deliveries = sync_client.webhooks.deliveries("wh_001")
+        assert len(deliveries) == 1
+        assert deliveries[0].id == "del_001"
+        assert deliveries[0].http_status == 200
+        assert deliveries[0].latency_ms == 42
+
+    def test_deliveries_with_params(
+        self, sync_client: Plop, mock_api: respx.Router
+    ):
+        route = mock_api.get("/v1/webhooks/wh_001/deliveries").mock(
+            return_value=httpx.Response(200, json={"data": []})
+        )
+        sync_client.webhooks.deliveries("wh_001", limit=5, offset=10)
+        params = route.calls[0].request.url.params
+        assert params["limit"] == "5"
+        assert params["offset"] == "10"
+
+    async def test_async_list(
+        self, async_client: AsyncPlop, mock_api: respx.Router
+    ):
+        mock_api.get("/v1/webhooks").mock(
+            return_value=httpx.Response(
+                200, json={"data": [WEBHOOK_ENDPOINT_JSON]}
+            )
+        )
+        endpoints = await async_client.webhooks.list()
+        assert len(endpoints) == 1
+        assert endpoints[0].id == "wh_001"
+
+    async def test_async_create(
+        self, async_client: AsyncPlop, mock_api: respx.Router
+    ):
+        mock_api.post("/v1/webhooks").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "endpoint": WEBHOOK_ENDPOINT_JSON,
+                        "secret": "whsec_full_secret",
+                    }
+                },
+            )
+        )
+        result = await async_client.webhooks.create(url="https://example.com/hook")
+        assert result.endpoint.id == "wh_001"
+        assert result.secret == "whsec_full_secret"
+
+    async def test_async_delete(
+        self, async_client: AsyncPlop, mock_api: respx.Router
+    ):
+        mock_api.delete("/v1/webhooks/wh_001").mock(
+            return_value=httpx.Response(200, json={"data": {"id": "wh_001"}})
+        )
+        result = await async_client.webhooks.delete("wh_001")
+        assert result.id == "wh_001"
+
+    async def test_async_toggle(
+        self, async_client: AsyncPlop, mock_api: respx.Router
+    ):
+        mock_api.patch("/v1/webhooks/wh_001").mock(
+            return_value=httpx.Response(
+                200, json={"data": {"id": "wh_001", "active": True}}
+            )
+        )
+        result = await async_client.webhooks.toggle("wh_001", active=True)
+        assert result.id == "wh_001"
+        assert result.active is True
+
+    async def test_async_deliveries(
+        self, async_client: AsyncPlop, mock_api: respx.Router
+    ):
+        mock_api.get("/v1/webhooks/wh_001/deliveries").mock(
+            return_value=httpx.Response(
+                200, json={"data": [WEBHOOK_DELIVERY_JSON]}
+            )
+        )
+        deliveries = await async_client.webhooks.deliveries("wh_001")
+        assert len(deliveries) == 1
+        assert deliveries[0].id == "del_001"

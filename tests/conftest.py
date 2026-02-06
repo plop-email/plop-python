@@ -38,6 +38,39 @@ MESSAGE_DETAIL_JSON = {
     "tenantSubdomain": None,
 }
 
+WEBHOOK_ENDPOINT_JSON = {
+    "id": "wh_001",
+    "url": "https://example.com/hook",
+    "description": "Test webhook",
+    "secretMasked": "whsec_****abcd",
+    "events": ["message.received"],
+    "active": True,
+    "createdAt": "2025-01-01T00:00:00Z",
+    "updatedAt": "2025-01-01T00:00:00Z",
+}
+
+WEBHOOK_DELIVERY_JSON = {
+    "id": "del_001",
+    "event": "message.received",
+    "messageId": "660e8400-e29b-41d4-a716-446655440001",
+    "status": "success",
+    "httpStatus": 200,
+    "responseBody": "OK",
+    "latencyMs": 42,
+    "attempt": 1,
+    "error": None,
+    "createdAt": "2025-06-15T10:31:00Z",
+}
+
+API_KEY_INFO_JSON = {
+    "id": "key_001",
+    "name": "My Key",
+    "keyMasked": "plop_****abcd",
+    "scopes": ["messages:read", "messages:write"],
+    "mailboxName": None,
+    "expiresAt": None,
+}
+
 
 @pytest.fixture()
 def sync_client():

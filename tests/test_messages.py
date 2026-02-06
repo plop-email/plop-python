@@ -16,19 +16,35 @@ from tests.conftest import (
 class TestMessagesList:
     def test_list_messages(self, sync_client: Plop, mock_api: respx.Router):
         mock_api.get("/v1/messages").mock(
-            return_value=httpx.Response(200, json={"data": [MESSAGE_SUMMARY_JSON]})
+            return_value=httpx.Response(
+                200,
+                json={"data": [MESSAGE_SUMMARY_JSON], "hasMore": False},
+            )
         )
-        messages = sync_client.messages.list(mailbox="qa")
-        assert len(messages) == 1
-        msg = messages[0]
+        result = sync_client.messages.list(mailbox="qa")
+        assert len(result.data) == 1
+        assert result.has_more is False
+        msg = result.data[0]
         assert msg.mailbox == "qa"
         assert msg.tag == "login"
         assert msg.from_address == "sender@example.com"
         assert msg.subject == "Verify your email"
 
+    def test_list_has_more(self, sync_client: Plop, mock_api: respx.Router):
+        mock_api.get("/v1/messages").mock(
+            return_value=httpx.Response(
+                200,
+                json={"data": [MESSAGE_SUMMARY_JSON], "hasMore": True},
+            )
+        )
+        result = sync_client.messages.list(limit=1)
+        assert result.has_more is True
+
     def test_list_passes_params(self, sync_client: Plop, mock_api: respx.Router):
         route = mock_api.get("/v1/messages").mock(
-            return_value=httpx.Response(200, json={"data": []})
+            return_value=httpx.Response(
+                200, json={"data": [], "hasMore": False}
+            )
         )
         sync_client.messages.list(
             mailbox="qa", tag="otp", limit=10, from_="user@example.com"
@@ -39,12 +55,26 @@ class TestMessagesList:
         assert params["limit"] == "10"
         assert params["from"] == "user@example.com"
 
+    def test_list_after_id(self, sync_client: Plop, mock_api: respx.Router):
+        route = mock_api.get("/v1/messages").mock(
+            return_value=httpx.Response(
+                200, json={"data": [], "hasMore": False}
+            )
+        )
+        sync_client.messages.list(after_id="msg_123")
+        params = route.calls[0].request.url.params
+        assert params["after_id"] == "msg_123"
+
     async def test_async_list(self, async_client: AsyncPlop, mock_api: respx.Router):
         mock_api.get("/v1/messages").mock(
-            return_value=httpx.Response(200, json={"data": [MESSAGE_SUMMARY_JSON]})
+            return_value=httpx.Response(
+                200,
+                json={"data": [MESSAGE_SUMMARY_JSON], "hasMore": False},
+            )
         )
-        messages = await async_client.messages.list()
-        assert len(messages) == 1
+        result = await async_client.messages.list()
+        assert len(result.data) == 1
+        assert result.has_more is False
 
 
 class TestMessagesGet:
@@ -91,6 +121,26 @@ class TestMessagesLatest:
         )
         with pytest.raises(PlopNotFoundError):
             sync_client.messages.latest()
+
+
+class TestMessagesDelete:
+    def test_delete(self, sync_client: Plop, mock_api: respx.Router):
+        mid = MESSAGE_DETAIL_JSON["id"]
+        mock_api.delete(f"/v1/messages/{mid}").mock(
+            return_value=httpx.Response(200, json={"data": {"id": mid}})
+        )
+        result = sync_client.messages.delete(mid)
+        assert result.id == mid
+
+    async def test_async_delete(
+        self, async_client: AsyncPlop, mock_api: respx.Router
+    ):
+        mid = MESSAGE_DETAIL_JSON["id"]
+        mock_api.delete(f"/v1/messages/{mid}").mock(
+            return_value=httpx.Response(200, json={"data": {"id": mid}})
+        )
+        result = await async_client.messages.delete(mid)
+        assert result.id == mid
 
 
 class TestWaitFor:
