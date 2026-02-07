@@ -202,20 +202,18 @@ class TestWaitFor:
         ]
         mock_api.get("/v1/messages/latest").mock(side_effect=responses)
 
-        with patch("plop_sdk._resources.messages.asyncio.sleep", return_value=None):
-            # Need to make the coroutine work with patch
-            import asyncio
+        import asyncio
 
-            original_sleep = asyncio.sleep
+        original_sleep = asyncio.sleep
 
-            async def fast_sleep(seconds: float) -> None:
-                await original_sleep(0)
+        async def fast_sleep(seconds: float) -> None:
+            await original_sleep(0)
 
-            with patch(
-                "plop_sdk._resources.messages.asyncio.sleep",
-                side_effect=fast_sleep,
-            ):
-                message = await async_client.messages.wait_for(
-                    mailbox="qa", timeout=10, interval=0.01
-                )
+        with patch(
+            "plop_sdk._resources.messages.asyncio.sleep",
+            side_effect=fast_sleep,
+        ):
+            message = await async_client.messages.wait_for(
+                mailbox="qa", timeout=10, interval=0.01
+            )
         assert message.id == MESSAGE_DETAIL_JSON["id"]

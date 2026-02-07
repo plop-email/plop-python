@@ -15,15 +15,73 @@ from plop_sdk._types import (
 )
 
 
+def verify_signature(
+    *,
+    secret: str,
+    signature: str,
+    body: str | bytes,
+    tolerance: int = 300,
+) -> bool:
+    """Verify a webhook signature.
+
+    Args:
+        secret: The webhook signing secret (e.g. "whsec_...").
+        signature: The X-Plop-Signature header value.
+            Format: "t={timestamp},v1={hex_digest}"
+        body: The raw request body (str or bytes).
+        tolerance: Maximum age of the signature in seconds (default 300).
+
+    Returns:
+        True if the signature is valid and within tolerance.
+    """
+    try:
+        parts = dict(part.split("=", 1) for part in signature.split(","))
+    except ValueError:
+        return False
+
+    timestamp_str = parts.get("t")
+    v1 = parts.get("v1")
+    if timestamp_str is None or v1 is None:
+        return False
+
+    try:
+        timestamp = int(timestamp_str)
+    except ValueError:
+        return False
+
+    if abs(time.time() - timestamp) > tolerance:
+        return False
+
+    raw_body = body.encode("utf-8") if isinstance(body, str) else body
+
+    expected = hmac.new(
+        secret.encode("utf-8"),
+        f"{timestamp}.".encode() + raw_body,
+        hashlib.sha256,
+    ).hexdigest()
+
+    return hmac.compare_digest(expected, v1)
+
+
+def _build_delivery_params(
+    *, limit: int | None = None, offset: int | None = None
+) -> dict[str, Any] | None:
+    params: dict[str, Any] = {}
+    if limit is not None:
+        params["limit"] = limit
+    if offset is not None:
+        params["offset"] = offset
+    return params or None
+
+
 class Webhooks:
     """Synchronous webhook operations and signature verification."""
 
-    def __init__(self, http: SyncHTTP | None = None) -> None:
+    def __init__(self, http: SyncHTTP) -> None:
         self._http = http
 
     def list(self) -> list[WebhookEndpoint]:
         """List all webhook endpoints."""
-        assert self._http is not None
         data = self._http.get("/v1/webhooks")
         return [WebhookEndpoint.model_validate(item) for item in data["data"]]
 
@@ -34,7 +92,6 @@ class Webhooks:
         description: str | None = None,
     ) -> WebhookCreatedResponse:
         """Create a new webhook endpoint."""
-        assert self._http is not None
         body: dict[str, Any] = {"url": url}
         if description is not None:
             body["description"] = description
@@ -43,13 +100,11 @@ class Webhooks:
 
     def delete(self, webhook_id: str) -> DeleteResult:
         """Delete a webhook endpoint."""
-        assert self._http is not None
         resp = self._http.delete(f"/v1/webhooks/{webhook_id}")
         return DeleteResult.model_validate(resp.json()["data"])
 
     def toggle(self, webhook_id: str, *, active: bool) -> WebhookToggleResult:
         """Enable or disable a webhook endpoint."""
-        assert self._http is not None
         resp = self._http.patch(
             f"/v1/webhooks/{webhook_id}", json={"active": active}
         )
@@ -63,14 +118,9 @@ class Webhooks:
         offset: int | None = None,
     ) -> list[WebhookDelivery]:
         """List deliveries for a webhook endpoint."""
-        assert self._http is not None
-        params: dict[str, Any] = {}
-        if limit is not None:
-            params["limit"] = limit
-        if offset is not None:
-            params["offset"] = offset
+        params = _build_delivery_params(limit=limit, offset=offset)
         data = self._http.get(
-            f"/v1/webhooks/{webhook_id}/deliveries", params=params or None
+            f"/v1/webhooks/{webhook_id}/deliveries", params=params
         )
         return [WebhookDelivery.model_validate(item) for item in data["data"]]
 
@@ -82,57 +132,20 @@ class Webhooks:
         body: str | bytes,
         tolerance: int = 300,
     ) -> bool:
-        """Verify a webhook signature.
-
-        Args:
-            secret: The webhook signing secret (e.g. "whsec_...").
-            signature: The X-Plop-Signature header value.
-                Format: "t={timestamp},v1={hex_digest}"
-            body: The raw request body (str or bytes).
-            tolerance: Maximum age of the signature in seconds (default 300).
-
-        Returns:
-            True if the signature is valid and within tolerance.
-        """
-        try:
-            parts = dict(part.split("=", 1) for part in signature.split(","))
-        except ValueError:
-            return False
-
-        timestamp_str = parts.get("t")
-        v1 = parts.get("v1")
-        if timestamp_str is None or v1 is None:
-            return False
-
-        try:
-            timestamp = int(timestamp_str)
-        except ValueError:
-            return False
-
-        if abs(time.time() - timestamp) > tolerance:
-            return False
-
-        if isinstance(body, str):
-            body = body.encode("utf-8")
-
-        expected = hmac.new(
-            secret.encode("utf-8"),
-            f"{timestamp}.".encode() + body,
-            hashlib.sha256,
-        ).hexdigest()
-
-        return hmac.compare_digest(expected, v1)
+        """Verify a webhook signature. Delegates to module-level verify_signature()."""
+        return verify_signature(
+            secret=secret, signature=signature, body=body, tolerance=tolerance
+        )
 
 
 class AsyncWebhooks:
     """Asynchronous webhook operations and signature verification."""
 
-    def __init__(self, http: AsyncHTTP | None = None) -> None:
+    def __init__(self, http: AsyncHTTP) -> None:
         self._http = http
 
     async def list(self) -> list[WebhookEndpoint]:
         """List all webhook endpoints."""
-        assert self._http is not None
         data = await self._http.get("/v1/webhooks")
         return [WebhookEndpoint.model_validate(item) for item in data["data"]]
 
@@ -143,7 +156,6 @@ class AsyncWebhooks:
         description: str | None = None,
     ) -> WebhookCreatedResponse:
         """Create a new webhook endpoint."""
-        assert self._http is not None
         body: dict[str, Any] = {"url": url}
         if description is not None:
             body["description"] = description
@@ -152,13 +164,11 @@ class AsyncWebhooks:
 
     async def delete(self, webhook_id: str) -> DeleteResult:
         """Delete a webhook endpoint."""
-        assert self._http is not None
         resp = await self._http.delete(f"/v1/webhooks/{webhook_id}")
         return DeleteResult.model_validate(resp.json()["data"])
 
     async def toggle(self, webhook_id: str, *, active: bool) -> WebhookToggleResult:
         """Enable or disable a webhook endpoint."""
-        assert self._http is not None
         resp = await self._http.patch(
             f"/v1/webhooks/{webhook_id}", json={"active": active}
         )
@@ -172,14 +182,9 @@ class AsyncWebhooks:
         offset: int | None = None,
     ) -> list[WebhookDelivery]:
         """List deliveries for a webhook endpoint."""
-        assert self._http is not None
-        params: dict[str, Any] = {}
-        if limit is not None:
-            params["limit"] = limit
-        if offset is not None:
-            params["offset"] = offset
+        params = _build_delivery_params(limit=limit, offset=offset)
         data = await self._http.get(
-            f"/v1/webhooks/{webhook_id}/deliveries", params=params or None
+            f"/v1/webhooks/{webhook_id}/deliveries", params=params
         )
         return [WebhookDelivery.model_validate(item) for item in data["data"]]
 
@@ -192,31 +197,6 @@ class AsyncWebhooks:
         tolerance: int = 300,
     ) -> bool:
         """Verify a webhook signature (synchronous, no I/O needed)."""
-        try:
-            parts = dict(part.split("=", 1) for part in signature.split(","))
-        except ValueError:
-            return False
-
-        timestamp_str = parts.get("t")
-        v1 = parts.get("v1")
-        if timestamp_str is None or v1 is None:
-            return False
-
-        try:
-            timestamp = int(timestamp_str)
-        except ValueError:
-            return False
-
-        if abs(time.time() - timestamp) > tolerance:
-            return False
-
-        if isinstance(body, str):
-            body = body.encode("utf-8")
-
-        expected = hmac.new(
-            secret.encode("utf-8"),
-            f"{timestamp}.".encode() + body,
-            hashlib.sha256,
-        ).hexdigest()
-
-        return hmac.compare_digest(expected, v1)
+        return verify_signature(
+            secret=secret, signature=signature, body=body, tolerance=tolerance
+        )

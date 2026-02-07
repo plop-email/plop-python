@@ -56,7 +56,7 @@ class ListMessagesResponse(_Base):
     has_more: bool
 
 
-class DeleteResult(BaseModel):
+class DeleteResult(_Base):
     id: str
 
 
@@ -89,7 +89,7 @@ class WebhookCreatedResponse(_Base):
     secret: str
 
 
-class WebhookToggleResult(BaseModel):
+class WebhookToggleResult(_Base):
     id: str
     active: bool
 

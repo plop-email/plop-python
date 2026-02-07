@@ -7,13 +7,14 @@ import time
 import httpx
 import respx
 
-from plop_sdk import AsyncPlop, Plop
+from plop_sdk import AsyncPlop, Plop, verify_signature
 from tests.conftest import (
-    API_KEY,
-    BASE_URL,
     WEBHOOK_DELIVERY_JSON,
     WEBHOOK_ENDPOINT_JSON,
 )
+
+SECRET = "whsec_test_secret_123"
+BODY = '{"event":"message.received","data":{}}'
 
 
 def _make_signature(
@@ -32,113 +33,89 @@ def _make_signature(
 
 
 class TestWebhookVerification:
-    def setup_method(self) -> None:
-        self.client = Plop(api_key=API_KEY, base_url=BASE_URL)
-        self.secret = "whsec_test_secret_123"
-        self.body = '{"event":"message.received","data":{}}'
-
-    def teardown_method(self) -> None:
-        self.client.close()
+    """Tests for the standalone verify_signature function and its instance wrapper."""
 
     def test_valid_signature(self):
         ts = int(time.time())
-        sig = _make_signature(self.secret, self.body, ts)
-        assert (
-            self.client.webhooks.verify(
-                secret=self.secret, signature=sig, body=self.body
-            )
-            is True
-        )
+        sig = _make_signature(SECRET, BODY, ts)
+        assert verify_signature(secret=SECRET, signature=sig, body=BODY) is True
 
     def test_valid_signature_bytes_body(self):
         ts = int(time.time())
-        body_bytes = self.body.encode("utf-8")
-        sig = _make_signature(self.secret, body_bytes, ts)
-        assert (
-            self.client.webhooks.verify(
-                secret=self.secret, signature=sig, body=body_bytes
-            )
-            is True
-        )
+        body_bytes = BODY.encode("utf-8")
+        sig = _make_signature(SECRET, body_bytes, ts)
+        assert verify_signature(secret=SECRET, signature=sig, body=body_bytes) is True
 
     def test_wrong_secret(self):
         ts = int(time.time())
-        sig = _make_signature(self.secret, self.body, ts)
+        sig = _make_signature(SECRET, BODY, ts)
         assert (
-            self.client.webhooks.verify(
-                secret="whsec_wrong_secret", signature=sig, body=self.body
+            verify_signature(
+                secret="whsec_wrong_secret", signature=sig, body=BODY
             )
             is False
         )
 
     def test_tampered_body(self):
         ts = int(time.time())
-        sig = _make_signature(self.secret, self.body, ts)
+        sig = _make_signature(SECRET, BODY, ts)
         assert (
-            self.client.webhooks.verify(
-                secret=self.secret, signature=sig, body='{"tampered": true}'
+            verify_signature(
+                secret=SECRET, signature=sig, body='{"tampered": true}'
             )
             is False
         )
 
     def test_expired_signature(self):
-        old_ts = int(time.time()) - 600  # 10 minutes ago
-        sig = _make_signature(self.secret, self.body, old_ts)
-        assert (
-            self.client.webhooks.verify(
-                secret=self.secret, signature=sig, body=self.body
-            )
-            is False
-        )
+        old_ts = int(time.time()) - 600
+        sig = _make_signature(SECRET, BODY, old_ts)
+        assert verify_signature(secret=SECRET, signature=sig, body=BODY) is False
 
     def test_custom_tolerance(self):
         old_ts = int(time.time()) - 600
-        sig = _make_signature(self.secret, self.body, old_ts)
+        sig = _make_signature(SECRET, BODY, old_ts)
         assert (
-            self.client.webhooks.verify(
-                secret=self.secret, signature=sig, body=self.body, tolerance=3600
+            verify_signature(
+                secret=SECRET, signature=sig, body=BODY, tolerance=3600
             )
             is True
         )
 
     def test_malformed_signature_no_v1(self):
         assert (
-            self.client.webhooks.verify(
-                secret=self.secret, signature="t=12345", body=self.body
-            )
-            is False
+            verify_signature(secret=SECRET, signature="t=12345", body=BODY) is False
         )
 
     def test_malformed_signature_no_t(self):
         assert (
-            self.client.webhooks.verify(
-                secret=self.secret, signature="v1=abcdef", body=self.body
-            )
-            is False
+            verify_signature(secret=SECRET, signature="v1=abcdef", body=BODY) is False
         )
 
     def test_malformed_signature_garbage(self):
         assert (
-            self.client.webhooks.verify(
-                secret=self.secret, signature="garbage", body=self.body
-            )
-            is False
+            verify_signature(secret=SECRET, signature="garbage", body=BODY) is False
         )
 
     def test_empty_signature(self):
+        assert verify_signature(secret=SECRET, signature="", body=BODY) is False
+
+    def test_invalid_timestamp(self):
         assert (
-            self.client.webhooks.verify(
-                secret=self.secret, signature="", body=self.body
+            verify_signature(
+                secret=SECRET, signature="t=notanumber,v1=abc", body=BODY
             )
             is False
         )
 
-    def test_invalid_timestamp(self):
+    def test_instance_method_delegates(self, sync_client: Plop):
+        """The instance .verify() method delegates to verify_signature."""
+        ts = int(time.time())
+        sig = _make_signature(SECRET, BODY, ts)
         assert (
-            self.client.webhooks.verify(
-                secret=self.secret, signature="t=notanumber,v1=abc", body=self.body
+            sync_client.webhooks.verify(
+                secret=SECRET, signature=sig, body=BODY
             )
-            is False
+            is True
         )
 
 

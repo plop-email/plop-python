@@ -11,46 +11,13 @@ from plop_sdk._http import AsyncHTTP, SyncHTTP, _raise_for_status
 from plop_sdk._types import DeleteResult, ListMessagesResponse, MessageDetail, MessageSummary
 
 
-def _build_params(
-    *,
-    mailbox: str | None = None,
-    tag: str | None = None,
-    tags: str | None = None,
-    q: str | None = None,
-    limit: int | None = None,
-    start: str | None = None,
-    end: str | None = None,
-    since: str | None = None,
-    to: str | None = None,
-    from_: str | None = None,
-    subject: str | None = None,
-    after_id: str | None = None,
-) -> dict[str, Any] | None:
-    params: dict[str, Any] = {}
-    if mailbox is not None:
-        params["mailbox"] = mailbox
-    if tag is not None:
-        params["tag"] = tag
-    if tags is not None:
-        params["tags"] = tags
-    if q is not None:
-        params["q"] = q
-    if limit is not None:
-        params["limit"] = limit
-    if start is not None:
-        params["start"] = start
-    if end is not None:
-        params["end"] = end
-    if since is not None:
-        params["since"] = since
-    if to is not None:
-        params["to"] = to
-    if from_ is not None:
-        params["from"] = from_
-    if subject is not None:
-        params["subject"] = subject
-    if after_id is not None:
-        params["after_id"] = after_id
+def _build_params(**kwargs: Any) -> dict[str, Any] | None:
+    """Build a query-param dict, dropping None values and renaming from_ to from."""
+    params = {
+        ("from" if k == "from_" else k): v
+        for k, v in kwargs.items()
+        if v is not None
+    }
     return params or None
 
 
@@ -187,15 +154,9 @@ class Messages:
         since: str | None = None,
     ) -> Iterator[MessageSummary]:
         """Stream messages via SSE. Yields MessageSummary for each message.received event."""
-        params: dict[str, str] = {}
-        if mailbox:
-            params["mailbox"] = mailbox
-        if tag:
-            params["tag"] = tag
-        if since:
-            params["since"] = since
+        params = _build_params(mailbox=mailbox, tag=tag, since=since)
         with self._http._client.stream(
-            "GET", "/v1/messages/stream", params=params or None
+            "GET", "/v1/messages/stream", params=params
         ) as resp:
             _raise_for_status(resp)
             event_type: str | None = None
@@ -308,7 +269,7 @@ class AsyncMessages:
 
         Raises PlopTimeoutError if no message is found within the timeout.
         """
-        deadline = asyncio.get_event_loop().time() + timeout
+        deadline = asyncio.get_running_loop().time() + timeout
         params = _build_params(
             mailbox=mailbox,
             tag=tag,
@@ -326,7 +287,7 @@ class AsyncMessages:
                 data = await self._http.get("/v1/messages/latest", params=params)
                 return MessageDetail.model_validate(data["data"])
             except PlopNotFoundError:
-                remaining = deadline - asyncio.get_event_loop().time()
+                remaining = deadline - asyncio.get_running_loop().time()
                 if remaining <= 0:
                     raise PlopTimeoutError()
                 await asyncio.sleep(min(interval, remaining))
@@ -344,15 +305,9 @@ class AsyncMessages:
         since: str | None = None,
     ) -> AsyncIterator[MessageSummary]:
         """Stream messages via SSE. Yields MessageSummary for each message.received event."""
-        params: dict[str, str] = {}
-        if mailbox:
-            params["mailbox"] = mailbox
-        if tag:
-            params["tag"] = tag
-        if since:
-            params["since"] = since
+        params = _build_params(mailbox=mailbox, tag=tag, since=since)
         async with self._http._client.stream(
-            "GET", "/v1/messages/stream", params=params or None
+            "GET", "/v1/messages/stream", params=params
         ) as resp:
             _raise_for_status(resp)
             event_type: str | None = None

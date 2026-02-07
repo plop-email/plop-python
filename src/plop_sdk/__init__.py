@@ -8,6 +8,7 @@ from plop_sdk._errors import (
     PlopNotFoundError,
     PlopTimeoutError,
 )
+from plop_sdk._resources.webhooks import verify_signature
 from plop_sdk._types import (
     ApiKeyInfo,
     ApiKeyRotateResult,
@@ -43,4 +44,5 @@ __all__ = [
     "WebhookDelivery",
     "WebhookEndpoint",
     "WebhookToggleResult",
+    "verify_signature",
 ]
