@@ -8,7 +8,12 @@ from typing import Any
 
 from plop_sdk._errors import PlopNotFoundError, PlopTimeoutError
 from plop_sdk._http import AsyncHTTP, SyncHTTP, _raise_for_status
-from plop_sdk._types import DeleteResult, ListMessagesResponse, MessageDetail, MessageSummary
+from plop_sdk._types import (
+    DeleteResult,
+    ListMessagesResponse,
+    MessageDetail,
+    MessageSummary,
+)
 
 
 def _build_params(**kwargs: Any) -> dict[str, Any] | None:
@@ -153,7 +158,10 @@ class Messages:
         tag: str | None = None,
         since: str | None = None,
     ) -> Iterator[MessageSummary]:
-        """Stream messages via SSE. Yields MessageSummary for each message.received event."""
+        """Stream messages via SSE.
+
+        Yields MessageSummary for each message.received event.
+        """
         params = _build_params(mailbox=mailbox, tag=tag, since=since)
         with self._http._client.stream(
             "GET", "/v1/messages/stream", params=params
@@ -304,7 +312,10 @@ class AsyncMessages:
         tag: str | None = None,
         since: str | None = None,
     ) -> AsyncIterator[MessageSummary]:
-        """Stream messages via SSE. Yields MessageSummary for each message.received event."""
+        """Stream messages via SSE.
+
+        Yields MessageSummary for each message.received event.
+        """
         params = _build_params(mailbox=mailbox, tag=tag, since=since)
         async with self._http._client.stream(
             "GET", "/v1/messages/stream", params=params
